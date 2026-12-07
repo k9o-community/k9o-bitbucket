@@ -1,0 +1,124 @@
+openapi: "3.1.0"
+info:
+  title: Bitbucket Runtime API
+  description: |
+    Comments on Bitbucket Cloud pull requests, triggers pipelines and reads pipeline status. Bitbucket Cloud only. The operator binds the credential; the platform sends each call and the extension never holds it.
+    Bitbucket Cloud only (REST API 2.0); Bitbucket Data Center is not supported.
+    Every route needs the project role PROJECT_ADMIN. Errors have the form `{ "error": { "code", "message", "context" } }`.
+  version: "1.1.0"
+  contact: { name: Kilimanjaro, url: https://kilimanjaro.dev }
+
+servers:
+  - url: "https://{orgSlug}.{apiHost}/@{projectSlug}/extensions/bitbucket/v1"
+    description: Bitbucket runtime API (project-scoped)
+    variables:
+      orgSlug: { default: "my-org" }
+      apiHost: { default: "api-host" }
+      projectSlug: { default: "my-project" }
+
+paths:
+
+  /repositories/{workspace}/{repo_slug}/pullrequests/{pr_id}/comments:
+    post:
+      operationId: pull_requests_comment
+      x-k9o-method: "pullRequests.comment"
+      summary: Comment on a pull request
+      description: "Adds one comment to a pull request."
+      security: [{ operatorToken: [] }]
+      parameters:
+        - { name: workspace, in: path, required: true, schema: { type: string }, description: "workspace" }
+        - { name: repo_slug, in: path, required: true, schema: { type: string }, description: "repo_slug" }
+        - { name: pr_id, in: path, required: true, schema: { type: string }, description: "pr_id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string, description: "Comment text, 1 to 32768 characters" }
+      responses:
+        "200":
+          description: "Fields: comment_id, body, created_on, url"
+          content: { application/json: { schema: { type: object, additionalProperties: true } } }
+        default:
+          description: Error
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+
+  /repositories/{workspace}/{repo_slug}/pipelines:
+    post:
+      operationId: pipelines_trigger
+      x-k9o-method: "pipelines.trigger"
+      summary: Trigger a pipeline
+      description: "Starts a pipeline on a branch or tag."
+      security: [{ operatorToken: [] }]
+      parameters:
+        - { name: workspace, in: path, required: true, schema: { type: string }, description: "workspace" }
+        - { name: repo_slug, in: path, required: true, schema: { type: string }, description: "repo_slug" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ref]
+              properties:
+                ref: { type: string, description: "Branch or tag name" }
+                ref_type: { type: string, description: "`branch` (default) or `tag`" }
+                pattern: { type: string, description: "Custom pipeline name" }
+                variables: { type: array, description: "`{ key, value, secured? }` entries" }
+      responses:
+        "200":
+          description: "Fields: pipeline_uuid, build_number, state, result, ref_name, created_on, completed_on, url"
+          content: { application/json: { schema: { type: object, additionalProperties: true } } }
+        default:
+          description: Error
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+
+  /repositories/{workspace}/{repo_slug}/pipelines/{pipeline_uuid}:
+    get:
+      operationId: pipelines_status
+      x-k9o-method: "pipelines.status"
+      summary: Read a pipeline status
+      description: "Reads one pipeline by its UUID, written with or without braces."
+      security: [{ operatorToken: [] }]
+      parameters:
+        - { name: workspace, in: path, required: true, schema: { type: string }, description: "workspace" }
+        - { name: repo_slug, in: path, required: true, schema: { type: string }, description: "repo_slug" }
+        - { name: pipeline_uuid, in: path, required: true, schema: { type: string }, description: "pipeline_uuid" }
+      responses:
+        "200":
+          description: "Fields: pipeline_uuid, build_number, state, result, ref_name, created_on, completed_on, url"
+          content: { application/json: { schema: { type: object, additionalProperties: true } } }
+        default:
+          description: Error
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+
+components:
+  securitySchemes:
+    operatorToken: { type: http, scheme: bearer }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum:
+                - BITBUCKET_VALIDATION_ERROR
+                - K9O_ACCESS_DENIED
+                - BITBUCKET_NOT_FOUND
+                - K9O_STATE_CONFLICT
+                - BITBUCKET_TOO_LARGE
+                - K9O_RATE_LIMITED
+                - BITBUCKET_AUTH_FAILED
+                - BITBUCKET_API_ERROR
+                - K9O_UPSTREAM_UNAVAILABLE
+                - BITBUCKET_RATE_LIMITED
+            message: { type: string }
+            context: { type: object, additionalProperties: true }

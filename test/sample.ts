@@ -1,0 +1,1 @@
+export const SAMPLE = { method: "GET", path: "/repositories/:workspace/:repo_slug/pipelines/:pipeline_uuid", opts: { params: { workspace: "ws", repo_slug: "repo", pipeline_uuid: "0f8fad5b-d9cb-469f-a165-70867728950e" } } };
